@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# ไฟล์ที่มีรหัสผ่าน — ห้ามขึ้น GitHub
+.env*
+!.env.example
+
+npm-debug.log*
+.DS_Store
+Thumbs.db

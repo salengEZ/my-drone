@@ -1,0 +1,144 @@
+// MY DRONE — Data Model
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// โดรนสำเร็จรูป — แยกจาก Product เพราะมีสเปกเฉพาะ (ประเภท, ระยะบิน, น้ำหนักบรรทุก)
+model Drone {
+  id          Int      @id @default(autoincrement())
+  name        String
+  type        String // เกษตร, สำรวจ, FPV, ถ่ายภาพ, ขนส่ง ฯลฯ
+  description String?
+  specs       String? // สเปกย่อ เช่น ระยะบิน, น้ำหนักบรรทุก
+  price       Float
+  imageUrl    String?
+  inStock     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// สินค้าในร้านค้า (/shop) — ทั้งโดรนสำเร็จรูปและอะไหล่
+model Product {
+  id          Int         @id @default(autoincrement())
+  name        String
+  category    String // โดรน หรือ อะไหล่ (ดู src/lib/shop.ts)
+  description String?
+  specs       String? // สเปกย่อ บรรทัดละ 1 ข้อ
+  price       Float
+  imageUrl    String?
+  inStock     Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  orderItems  OrderItem[]
+}
+
+// ---------- ระบบสั่งซื้อ (ทดลอง — ไม่มีการชำระเงินจริง) ----------
+
+enum OrderStatus {
+  PREPARING // กำลังเตรียมสินค้า (สถานะเริ่มต้นเมื่อสั่งซื้อ)
+  SHIPPED // จัดส่งแล้ว
+  DELIVERED // ได้รับสินค้าแล้ว
+  CANCELLED // ยกเลิก
+}
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  userId          Int
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status          OrderStatus @default(PREPARING)
+  total           Float
+  shippingName    String
+  shippingPhone   String
+  shippingAddress String
+  note            String?
+  items           OrderItem[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model OrderItem {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId Int?
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name      String // เก็บชื่อและราคา ณ ตอนสั่ง เผื่อสินค้าถูกแก้ไข/ลบภายหลัง
+  price     Float
+  imageUrl  String?
+  quantity  Int
+
+  @@index([orderId])
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  name      String
+  role      String
+  content   String
+  rating    Int      @default(5)
+  avatarUrl String?
+  createdAt DateTime @default(now())
+}
+
+model FAQ {
+  id        Int    @id @default(autoincrement())
+  question  String
+  answer    String
+  sortOrder Int    @default(0)
+}
+
+model ContactLead {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String?
+  phone     String?
+  message   String?
+  source    String   @default("landing-page")
+  handled   Boolean  @default(false) // แอดมินติดต่อกลับแล้วหรือยัง
+  userId    Int? // ผูกกับบัญชีลูกค้า ถ้าส่งฟอร์มขณะ login อยู่
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------- ระบบสมาชิก / Login ----------
+
+enum Role {
+  ADMIN
+  CUSTOMER
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  email        String        @unique
+  name         String
+  phone        String?
+  passwordHash String // scrypt — ไม่เก็บรหัสผ่านตรงๆ
+  role         Role          @default(CUSTOMER)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  sessions     Session[]
+  leads        ContactLead[]
+  orders       Order[]
+}
+
+model Session {
+  id        String   @id // SHA-256 ของ token ใน cookie (ไม่เก็บ token ตรงๆ)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
